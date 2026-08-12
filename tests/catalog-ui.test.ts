@@ -163,6 +163,9 @@ describe("catalog UI product visibility E1.6", () => {
     const water = await prisma.categories.findFirstOrThrow({
       where: { slug: "voda-pitevaya", is_active: true },
     });
+    const drinks = await prisma.categories.findFirstOrThrow({
+      where: { slug: "napitki", is_active: true },
+    });
 
     const by_category = await list_catalog_products(approved_payload, {
       category_id: water.id,
@@ -173,6 +176,17 @@ describe("catalog UI product visibility E1.6", () => {
     expect(by_category.items.length).toBeGreaterThan(0);
     expect(
       by_category.items.every((item) => item.category_id === water.id),
+    ).toBe(true);
+
+    const by_drinks_root = await list_catalog_products(approved_payload, {
+      category_id: drinks.id,
+      page: 1,
+      page_size: 50,
+      sort: "name_asc",
+    });
+    expect(by_drinks_root.items.length).toBeGreaterThan(0);
+    expect(
+      by_drinks_root.items.some((item) => item.category_id === water.id),
     ).toBe(true);
 
     const by_name = await list_catalog_products(approved_payload, {

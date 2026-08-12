@@ -117,6 +117,39 @@ export async function list_catalog_categories_tree() {
   return { items: build_tree(rows) };
 }
 
+export { ROOT_CATALOG_SLUGS } from "@/lib/catalog/root-categories";
+
+/**
+ * Returns category_id plus all descendant ids (active or not — caller filters products).
+ * Used so selecting «Напитки» / «Вода» includes products from nested categories.
+ */
+export async function get_category_subtree_ids(
+  category_id: string,
+): Promise<string[]> {
+  const rows = await prisma.categories.findMany({
+    select: { id: true, parent_id: true },
+  });
+  const children_of = new Map<string, string[]>();
+  for (const row of rows) {
+    if (!row.parent_id) continue;
+    const list = children_of.get(row.parent_id) ?? [];
+    list.push(row.id);
+    children_of.set(row.parent_id, list);
+  }
+
+  const result: string[] = [];
+  const stack = [category_id];
+  const seen = new Set<string>();
+  while (stack.length) {
+    const id = stack.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    result.push(id);
+    for (const child of children_of.get(id) ?? []) stack.push(child);
+  }
+  return result;
+}
+
 async function assert_parent_valid(
   category_id: string | null,
   parent_id: string | null,
