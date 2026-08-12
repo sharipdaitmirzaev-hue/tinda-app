@@ -142,7 +142,11 @@ async function main() {
     });
   }
 
-  const cat_water = await ensure_category("voda", "Вода", null, 1);
+  // Root sections on the main catalog screen
+  const cat_drinks = await ensure_category("napitki", "Напитки", null, 1);
+  await ensure_category("muka", "Мука", null, 2);
+
+  const cat_water = await ensure_category("voda", "Вода", cat_drinks.id, 1);
   await ensure_category("voda-pitevaya", "Питьевая вода", cat_water.id, 1);
   await ensure_category("voda-mineralnaya", "Минеральная вода", cat_water.id, 2);
   await ensure_category(
@@ -162,7 +166,7 @@ async function main() {
   const cat_juices = await ensure_category(
     "soki-morsy-nektary",
     "Соки, морсы и нектары",
-    null,
+    cat_drinks.id,
     2,
   );
   await ensure_category("sok", "Сок", cat_juices.id, 1);
@@ -174,7 +178,7 @@ async function main() {
   const cat_soda = await ensure_category(
     "gazirovannye-napitki",
     "Газированные напитки",
-    null,
+    cat_drinks.id,
     3,
   );
   await ensure_category("gazirovka", "Газировка", cat_soda.id, 1);
@@ -182,18 +186,23 @@ async function main() {
   await ensure_category("kola", "Кола", cat_soda.id, 3);
   await ensure_category("toniki", "Тоники", cat_soda.id, 4);
 
-  await ensure_category("energeticheskie-napitki", "Энергетические напитки", null, 4);
+  await ensure_category(
+    "energeticheskie-napitki",
+    "Энергетические напитки",
+    cat_drinks.id,
+    4,
+  );
 
   const cat_tea_coffee = await ensure_category(
     "kholodnyy-chay-i-kofe",
     "Холодный чай и кофе",
-    null,
+    cat_drinks.id,
     5,
   );
   await ensure_category("kholodnyy-chay", "Холодный чай", cat_tea_coffee.id, 1);
   await ensure_category("kholodnyy-kofe", "Холодный кофе", cat_tea_coffee.id, 2);
 
-  await ensure_category("kvas", "Квас", null, 6);
+  await ensure_category("kvas", "Квас", cat_drinks.id, 6);
 
   async function category_id_by_slug(slug: string) {
     const category = await prisma.categories.findUniqueOrThrow({

@@ -533,7 +533,11 @@ export async function list_catalog_products(
   };
 
   if (params.category_id) {
-    where.category_id = params.category_id;
+    const { get_category_subtree_ids } = await import(
+      "@/lib/services/categories.service"
+    );
+    const subtree_ids = await get_category_subtree_ids(params.category_id);
+    where.category_id = { in: subtree_ids };
   }
   if (params.availability) where.availability = params.availability;
   if (params.sales_status) where.sales_status = params.sales_status;

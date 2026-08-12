@@ -9,6 +9,7 @@ import {
   ErrorBlock,
   LoadingBlock,
 } from "@/components/ui/state-blocks";
+import { ROOT_CATALOG_SLUGS } from "@/lib/catalog/root-categories";
 
 type CategoryNode = {
   id: string;
@@ -18,13 +19,39 @@ type CategoryNode = {
   children: CategoryNode[];
 };
 
-function flatten_categories(nodes: CategoryNode[], depth = 0): Array<CategoryNode & { depth: number }> {
+function flatten_categories(
+  nodes: CategoryNode[],
+  depth = 0,
+): Array<CategoryNode & { depth: number }> {
   const result: Array<CategoryNode & { depth: number }> = [];
   for (const node of nodes) {
     result.push({ ...node, depth });
     result.push(...flatten_categories(node.children, depth + 1));
   }
   return result;
+}
+
+function find_node(
+  nodes: CategoryNode[],
+  id: string,
+): CategoryNode | null {
+  for (const node of nodes) {
+    if (node.id === id) return node;
+    const child = find_node(node.children, id);
+    if (child) return child;
+  }
+  return null;
+}
+
+function find_ancestor_root(
+  roots: CategoryNode[],
+  category_id: string,
+): CategoryNode | null {
+  for (const root of roots) {
+    if (root.id === category_id) return root;
+    if (find_node(root.children, category_id)) return root;
+  }
+  return null;
 }
 
 export function CatalogPageClient() {
@@ -48,10 +75,32 @@ export function CatalogPageClient() {
   const [error, set_error] = useState<string | null>(null);
   const [search_input, set_search_input] = useState(q);
 
-  const flat_categories = useMemo(
-    () => flatten_categories(categories),
-    [categories],
+  const root_categories = categories;
+  const active_root = useMemo(
+    () => (category_id ? find_ancestor_root(root_categories, category_id) : null),
+    [root_categories, category_id],
   );
+
+  /** Sidebar / chips: drink varieties when inside Напитки; flour children when inside Мука. */
+  const nav_categories = useMemo(() => {
+    if (!active_root) return [];
+    if (active_root.slug === ROOT_CATALOG_SLUGS.drinks) {
+      return active_root.children;
+    }
+    return active_root.children.length ? active_root.children : [active_root];
+  }, [active_root]);
+
+  const flat_nav_categories = useMemo(
+    () => flatten_categories(nav_categories),
+    [nav_categories],
+  );
+
+  const has_filters = Boolean(
+    q || category_id || availability || is_promo || is_new || is_hit,
+  );
+
+  /** Main screen: only the two root sections, no product grid yet. */
+  const show_root_picker = !category_id && !q && !availability && !is_promo && !is_new && !is_hit;
 
   const update_params = useCallback(
     (patch: Record<string, string | null>, reset_page = true) => {
@@ -89,6 +138,13 @@ export function CatalogPageClient() {
   }, []);
 
   const load_products = useCallback(async () => {
+    if (show_root_picker) {
+      set_loading(false);
+      set_items([]);
+      set_total(0);
+      set_error(null);
+      return;
+    }
     set_loading(true);
     set_error(null);
     try {
@@ -119,6 +175,7 @@ export function CatalogPageClient() {
       set_loading(false);
     }
   }, [
+    show_root_picker,
     page,
     page_size,
     sort,
@@ -135,31 +192,103 @@ export function CatalogPageClient() {
   }, [load_products]);
 
   const total_pages = Math.max(1, Math.ceil(total / page_size));
-  const has_filters = Boolean(
-    q || category_id || availability || is_promo || is_new || is_hit,
-  );
 
   function reset_filters() {
     set_search_input("");
     router.push("/catalog");
   }
 
-  return (
-    <div className="mx-auto grid max-w-7xl gap-6 px-4 py-4 pb-24 md:grid-cols-[240px_1fr] md:pb-8">
-      <aside className="hidden md:block">
-        <div className="sticky top-20 rounded-xl border border-slate-200 bg-white p-4">
-          <h2 className="mb-3 text-sm font-semibold text-slate-900">Категории</h2>
+  const drinks = root_categories.find((c) => c.slug === ROOT_CATALOG_SLUGS.drinks);
+  const flour = root_categories.find((c) => c.slug === ROOT_CATALOG_SLUGS.flour);
+
+  if (show_root_picker) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 pb-safe-nav md:pb-10">
+        <div>
+          <h1 className="text-2xl font-semibold text-slate-900">Каталог</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Выберите раздел
+          </p>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
           <button
             type="button"
-            onClick={() => update_params({ category_id: null })}
-            className={`mb-2 block w-full rounded-md px-2 py-1.5 text-left text-sm ${
-              !category_id ? "bg-teal-50 font-medium text-teal-900" : "text-slate-700"
-            }`}
+            disabled={!drinks}
+            onClick={() =>
+              drinks && update_params({ category_id: drinks.id })
+            }
+            className="group rounded-2xl border border-slate-200 bg-white p-6 text-left shadow-sm transition hover:border-teal-600 hover:shadow-md disabled:opacity-50"
           >
-            Все товары
+            <span className="text-xs font-medium uppercase tracking-wide text-teal-800">
+              Раздел
+            </span>
+            <span className="mt-2 block text-xl font-semibold text-slate-900 group-hover:text-teal-900">
+              Напитки
+            </span>
+            <span className="mt-2 block text-sm text-slate-600">
+              Вода, соки, газированные напитки и другие категории
+            </span>
           </button>
+
+          <button
+            type="button"
+            disabled={!flour}
+            onClick={() =>
+              flour && update_params({ category_id: flour.id })
+            }
+            className="group rounded-2xl border border-slate-200 bg-white p-6 text-left shadow-sm transition hover:border-teal-600 hover:shadow-md disabled:opacity-50"
+          >
+            <span className="text-xs font-medium uppercase tracking-wide text-teal-800">
+              Раздел
+            </span>
+            <span className="mt-2 block text-xl font-semibold text-slate-900 group-hover:text-teal-900">
+              Мука
+            </span>
+            <span className="mt-2 block text-sm text-slate-600">
+              Мука и связанные товары
+            </span>
+          </button>
+        </div>
+
+        {!drinks || !flour ? (
+          <p className="text-sm text-slate-500">
+            Загрузка разделов…
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto grid max-w-7xl gap-6 px-4 py-4 pb-safe-nav md:grid-cols-[240px_1fr] md:pb-8">
+      <aside className="hidden md:block">
+        <div className="sticky top-20 rounded-xl border border-slate-200 bg-white p-4">
+          <button
+            type="button"
+            onClick={reset_filters}
+            className="mb-3 text-sm font-medium text-teal-800 hover:underline"
+          >
+            ← Все разделы
+          </button>
+          <h2 className="mb-3 text-sm font-semibold text-slate-900">
+            {active_root?.name ?? "Категории"}
+          </h2>
+          {active_root ? (
+            <button
+              type="button"
+              onClick={() => update_params({ category_id: active_root.id })}
+              className={`mb-2 block w-full rounded-md px-2 py-1.5 text-left text-sm ${
+                category_id === active_root.id
+                  ? "bg-teal-50 font-medium text-teal-900"
+                  : "text-slate-700"
+              }`}
+            >
+              Все в разделе
+            </button>
+          ) : null}
           <ul className="space-y-1">
-            {flat_categories.map((category) => (
+            {flat_nav_categories.map((category) => (
               <li key={category.id}>
                 <button
                   type="button"
@@ -181,6 +310,24 @@ export function CatalogPageClient() {
 
       <section className="space-y-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={reset_filters}
+              className="text-sm font-medium text-teal-800 hover:underline md:hidden"
+            >
+              ← Все разделы
+            </button>
+            <h1 className="text-lg font-semibold text-slate-900">
+              {active_root?.name ?? "Каталог"}
+              {category_id &&
+              active_root &&
+              category_id !== active_root.id
+                ? ` · ${find_node(root_categories, category_id)?.name ?? ""}`
+                : ""}
+            </h1>
+          </div>
+
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-slate-800">Поиск</span>
             <input
@@ -194,18 +341,20 @@ export function CatalogPageClient() {
           <div className="mt-3 md:hidden">
             <p className="mb-2 text-sm font-medium text-slate-800">Категории</p>
             <div className="flex gap-2 overflow-x-auto pb-1">
-              <button
-                type="button"
-                onClick={() => update_params({ category_id: null })}
-                className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs ${
-                  !category_id
-                    ? "bg-teal-800 text-white"
-                    : "bg-slate-100 text-slate-700"
-                }`}
-              >
-                Все
-              </button>
-              {categories.map((category) => (
+              {active_root ? (
+                <button
+                  type="button"
+                  onClick={() => update_params({ category_id: active_root.id })}
+                  className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs ${
+                    category_id === active_root.id
+                      ? "bg-teal-800 text-white"
+                      : "bg-slate-100 text-slate-700"
+                  }`}
+                >
+                  Все
+                </button>
+              ) : null}
+              {nav_categories.map((category) => (
                 <button
                   key={category.id}
                   type="button"
@@ -221,7 +370,7 @@ export function CatalogPageClient() {
               ))}
             </div>
             {category_id
-              ? categories
+              ? nav_categories
                   .find((c) => c.id === category_id)
                   ?.children.map((child) => (
                     <button
@@ -323,7 +472,7 @@ export function CatalogPageClient() {
 
         {!loading && !error && items.length === 0 ? (
           <EmptyBlock
-            title={has_filters ? "Товары не найдены" : "Каталог пока пуст"}
+            title={has_filters ? "Товары не найдены" : "В этом разделе пока пусто"}
             action={
               has_filters ? (
                 <button
@@ -331,7 +480,7 @@ export function CatalogPageClient() {
                   onClick={reset_filters}
                   className="ui-btn-primary"
                 >
-                  Сбросить фильтры
+                  К разделам
                 </button>
               ) : undefined
             }
